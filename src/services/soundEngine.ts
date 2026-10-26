@@ -500,10 +500,77 @@ class SoundEngine {
     });
   }
 
-  public playBerserkerSlash() {
+  public playBerserkerSlash(isOverdrive: boolean = false) {
     if (this.isMuted) return;
-    this.playClawSnikt();
-    setTimeout(() => this.playWhoosh(1.4), 60);
+    this.initContext();
+    if (!this.ctx) return;
+
+    const t = this.ctx.currentTime;
+
+    const executeSlice = (timeOffset: number, pitchMult: number = 1.0) => {
+      if (!this.ctx) return;
+      const st = t + timeOffset;
+
+      // 1. Triple high-frequency razor metallic scrape
+      [0, 0.015, 0.03].forEach((off, idx) => {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime((3400 + idx * 450) * pitchMult, st + off);
+        osc.frequency.exponentialRampToValueAtTime(700 * pitchMult, st + off + 0.12);
+
+        gain.gain.setValueAtTime(0.28, st + off);
+        gain.gain.exponentialRampToValueAtTime(0.001, st + off + 0.14);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(st + off);
+        osc.stop(st + off + 0.15);
+      });
+
+      // 2. High-speed slicing air/blade whoosh (bandpass noise)
+      const bufferSize = Math.floor(this.ctx.sampleRate * 0.18);
+      const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
+      }
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = buffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(2600 * pitchMult, st);
+      filter.frequency.exponentialRampToValueAtTime(500 * pitchMult, st + 0.16);
+
+      const noiseGain = this.ctx.createGain();
+      noiseGain.gain.setValueAtTime(0.32, st);
+      noiseGain.gain.exponentialRampToValueAtTime(0.001, st + 0.17);
+
+      noise.connect(filter);
+      filter.connect(noiseGain);
+      noiseGain.connect(this.ctx.destination);
+      noise.start(st);
+      noise.stop(st + 0.18);
+
+      // 3. Heavy visceral impact thud (adamantium weight)
+      const sub = this.ctx.createOscillator();
+      const subGain = this.ctx.createGain();
+      sub.type = 'sine';
+      sub.frequency.setValueAtTime(130 * pitchMult, st);
+      sub.frequency.exponentialRampToValueAtTime(40, st + 0.14);
+      subGain.gain.setValueAtTime(0.35, st);
+      subGain.gain.exponentialRampToValueAtTime(0.001, st + 0.16);
+      sub.connect(subGain);
+      subGain.connect(this.ctx.destination);
+      sub.start(st);
+      sub.stop(st + 0.18);
+    };
+
+    executeSlice(0, 1.0);
+    if (isOverdrive) {
+      setTimeout(() => executeSlice(0, 1.18), 90);
+    }
   }
 }
 

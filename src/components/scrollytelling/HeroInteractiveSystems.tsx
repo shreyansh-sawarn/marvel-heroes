@@ -10,6 +10,8 @@ import {
   Shield,
   RotateCcw,
   Sparkles,
+  Swords,
+  HeartPulse,
 } from 'lucide-react';
 
 interface HeroInteractiveSystemsProps {
@@ -37,9 +39,59 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
   const thorCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const lightningBoltsRef = useRef<{ branches: { x: number; y: number }[]; alpha: number }[]>([]);
 
-  // 5. Wolverine Berserker Rage
+  // 5. Wolverine Berserker Rage & Interactive Adamantium Slash Arena
   const [clawsDrawn, setClawsDrawn] = useState(false);
   const [rageLevel, setRageLevel] = useState(20);
+  const [comboCount, setComboCount] = useState(0);
+  const [isCardShaking, setIsCardShaking] = useState(false);
+  const wolvCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const slashesRef = useRef<
+    Array<{
+      id: number;
+      x1: number;
+      y1: number;
+      x2: number;
+      y2: number;
+      cx: number;
+      cy: number;
+      alpha: number;
+      heat: number;
+      spacing: number;
+      isXSlash?: boolean;
+    }>
+  >([]);
+  const wolvSparksRef = useRef<
+    Array<{
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      size: number;
+      alpha: number;
+      life: number;
+      maxLife: number;
+      color: string;
+    }>
+  >([]);
+  const comicBadgesRef = useRef<
+    Array<{
+      id: number;
+      text: string;
+      x: number;
+      y: number;
+      vx: number;
+      vy: number;
+      scale: number;
+      alpha: number;
+      color: string;
+      rotation: number;
+    }>
+  >([]);
+  const screenFlashRef = useRef<number>(0);
+  const lastSlashTimeRef = useRef<number>(0);
+  const alternateSlashRef = useRef<boolean>(false);
+  const isDraggingWolvRef = useRef<boolean>(false);
+  const lastDragPosRef = useRef<{ x: number; y: number } | null>(null);
 
   // --- IRON MAN CHARGE LOGIC ---
   const handleStartArcCharge = () => {
@@ -308,15 +360,425 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
     lightningBoltsRef.current.push({ branches, alpha: 1.0 });
   };
 
-  // --- WOLVERINE CLAW TOGGLE ---
+  // --- WOLVERINE CANVAS RENDER LOOP ---
+  useEffect(() => {
+    if (hero.id !== 'wolverine') return;
+    const canvas = wolvCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let animId: number;
+
+    const render = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // 1. Titanium ballistic plate background
+      ctx.fillStyle = '#0a0b10';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Subtle industrial carbon/rivet grid
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.04)';
+      ctx.lineWidth = 1;
+      for (let x = 0; x < canvas.width; x += 40) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+      }
+      for (let y = 0; y < canvas.height; y += 40) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+      }
+
+      // Target reticle
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.15)';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(canvas.width / 2 - 80, canvas.height / 2 - 50, 160, 100);
+      ctx.beginPath();
+      ctx.moveTo(canvas.width / 2, canvas.height / 2 - 60);
+      ctx.lineTo(canvas.width / 2, canvas.height / 2 + 60);
+      ctx.moveTo(canvas.width / 2 - 90, canvas.height / 2);
+      ctx.lineTo(canvas.width / 2 + 90, canvas.height / 2);
+      ctx.stroke();
+
+      // 2. Render Adamantium Slashes
+      for (let i = slashesRef.current.length - 1; i >= 0; i--) {
+        const s = slashesRef.current[i];
+        s.alpha -= 0.005;
+        s.heat = Math.max(0, s.heat - 0.015);
+
+        // Vector calculations for 3 parallel claw lacerations
+        const dx = s.x2 - s.x1;
+        const dy = s.y2 - s.y1;
+        const len = Math.sqrt(dx * dx + dy * dy) || 1;
+        const nx = -dy / len;
+        const ny = dx / len;
+
+        // Render 3 parallel claw lacerations (-1, 0, 1)
+        [-1, 0, 1].forEach((multiplier) => {
+          const offX = nx * s.spacing * multiplier;
+          const offY = ny * s.spacing * multiplier;
+
+          const startX = s.x1 + offX;
+          const startY = s.y1 + offY;
+          const endX = s.x2 + offX;
+          const endY = s.y2 + offY;
+          const ctrlX = s.cx + offX;
+          const ctrlY = s.cy + offY;
+
+          // Outer fiery molten glow
+          ctx.beginPath();
+          ctx.moveTo(startX, startY);
+          ctx.quadraticCurveTo(ctrlX, ctrlY, endX, endY);
+          ctx.strokeStyle =
+            s.heat > 0.4
+              ? `rgba(239, 68, 68, ${s.alpha * 0.45})`
+              : `rgba(90, 90, 100, ${s.alpha * 0.25})`;
+          ctx.lineWidth = 10;
+          ctx.lineCap = 'round';
+          ctx.shadowColor = s.heat > 0.4 ? '#EF4444' : '#52525B';
+          ctx.shadowBlur = s.heat > 0.4 ? 14 : 3;
+          ctx.stroke();
+
+          // Mid molten channel
+          ctx.beginPath();
+          ctx.moveTo(startX, startY);
+          ctx.quadraticCurveTo(ctrlX, ctrlY, endX, endY);
+          ctx.strokeStyle =
+            s.heat > 0.5
+              ? `rgba(250, 204, 21, ${s.alpha * 0.85})`
+              : s.heat > 0.2
+              ? `rgba(220, 38, 38, ${s.alpha * 0.65})`
+              : `rgba(45, 45, 50, ${s.alpha * 0.5})`;
+          ctx.lineWidth = 4;
+          ctx.stroke();
+
+          // Core hot adamantium cut
+          ctx.beginPath();
+          ctx.moveTo(startX, startY);
+          ctx.quadraticCurveTo(ctrlX, ctrlY, endX, endY);
+          ctx.strokeStyle =
+            s.heat > 0.6
+              ? `rgba(255, 255, 255, ${s.alpha})`
+              : s.heat > 0.3
+              ? `rgba(254, 240, 138, ${s.alpha * 0.9})`
+              : `rgba(212, 212, 216, ${s.alpha * 0.7})`;
+          ctx.lineWidth = 1.8;
+          ctx.shadowBlur = 0;
+          ctx.stroke();
+        });
+
+        if (s.alpha <= 0) {
+          slashesRef.current.splice(i, 1);
+        }
+      }
+
+      // 3. Render Sparks Particle Simulation
+      for (let j = wolvSparksRef.current.length - 1; j >= 0; j--) {
+        const sp = wolvSparksRef.current[j];
+        sp.life += 1;
+        sp.x += sp.vx;
+        sp.y += sp.vy;
+        sp.vy += 0.22; // Gravity
+        sp.vx *= 0.96; // Drag
+        sp.vy *= 0.96;
+        sp.alpha = 1 - sp.life / sp.maxLife;
+
+        ctx.strokeStyle = sp.color;
+        ctx.globalAlpha = Math.max(0, sp.alpha);
+        ctx.lineWidth = sp.size;
+        ctx.beginPath();
+        ctx.moveTo(sp.x, sp.y);
+        ctx.lineTo(sp.x - sp.vx * 2, sp.y - sp.vy * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1.0;
+
+        if (sp.life >= sp.maxLife) {
+          wolvSparksRef.current.splice(j, 1);
+        }
+      }
+
+      // 4. Render Floating Comic Badges
+      for (let b = comicBadgesRef.current.length - 1; b >= 0; b--) {
+        const badge = comicBadgesRef.current[b];
+        badge.x += badge.vx;
+        badge.y += badge.vy;
+        badge.alpha -= 0.025;
+        badge.scale = Math.max(0.8, badge.scale - 0.01);
+
+        ctx.save();
+        ctx.translate(badge.x, badge.y);
+        ctx.rotate((badge.rotation * Math.PI) / 180);
+        ctx.scale(badge.scale, badge.scale);
+        ctx.globalAlpha = Math.max(0, badge.alpha);
+
+        ctx.font = '900 24px "Impact", "Arial Black", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        // Outer stroke
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 5;
+        ctx.strokeText(badge.text, 0, 0);
+
+        // Fill
+        ctx.fillStyle = badge.color;
+        ctx.fillText(badge.text, 0, 0);
+
+        ctx.restore();
+
+        if (badge.alpha <= 0) {
+          comicBadgesRef.current.splice(b, 1);
+        }
+      }
+
+      // 5. Screen Flash Impact
+      if (screenFlashRef.current > 0) {
+        ctx.fillStyle = `rgba(239, 68, 68, ${screenFlashRef.current})`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        screenFlashRef.current = Math.max(0, screenFlashRef.current - 0.05);
+      }
+
+      animId = requestAnimationFrame(render);
+    };
+
+    render();
+    return () => cancelAnimationFrame(animId);
+  }, [hero.id]);
+
+  // Wolverine Rage Auto-decay
+  useEffect(() => {
+    if (hero.id !== 'wolverine') return;
+    const interval = window.setInterval(() => {
+      const now = Date.now();
+      if (now - lastSlashTimeRef.current > 3200) {
+        setRageLevel((prev) => {
+          if (prev <= 15) return 15;
+          return Math.max(15, prev - 4);
+        });
+        setComboCount((c) => (c > 0 ? Math.max(0, c - 1) : 0));
+      }
+    }, 450);
+
+    return () => clearInterval(interval);
+  }, [hero.id]);
+
+  // --- WOLVERINE CLAW TOGGLE & SLASH TRIGGERS ---
   const handleToggleClaws = () => {
     const nextState = !clawsDrawn;
     setClawsDrawn(nextState);
     if (nextState) {
       soundEngine.playClawSnikt();
-      setRageLevel((r) => Math.min(100, r + 40));
+      setRageLevel((r) => Math.min(100, r + 35));
     } else {
       soundEngine.playWhoosh(1.5);
+    }
+  };
+
+  const triggerSlashStrike = (
+    customStart?: { x: number; y: number },
+    customEnd?: { x: number; y: number }
+  ) => {
+    const canvas = wolvCanvasRef.current;
+    if (!canvas) return;
+
+    // Automatically unsheathe if concealed
+    if (!clawsDrawn) {
+      setClawsDrawn(true);
+      soundEngine.playClawSnikt();
+    }
+
+    const isOverdrive = rageLevel >= 90;
+    const nextCombo = comboCount + 1;
+    setComboCount(nextCombo);
+    setRageLevel((r) => Math.min(100, r + (isOverdrive ? 20 : 15)));
+    lastSlashTimeRef.current = Date.now();
+
+    // Container recoil shake
+    setIsCardShaking(true);
+    setTimeout(() => setIsCardShaking(false), 160);
+
+    // Audio & flash
+    soundEngine.playBerserkerSlash(isOverdrive);
+    screenFlashRef.current = isOverdrive ? 0.35 : 0.2;
+
+    const w = canvas.width;
+    const h = canvas.height;
+
+    const spawnSingleSlash = (x1: number, y1: number, x2: number, y2: number, isX = false) => {
+      const midX = (x1 + x2) / 2;
+      const midY = (y1 + y2) / 2;
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const len = Math.sqrt(dx * dx + dy * dy) || 1;
+      const curveAmount = (Math.random() - 0.5) * 45;
+
+      slashesRef.current.push({
+        id: Date.now() + Math.random(),
+        x1,
+        y1,
+        x2,
+        y2,
+        cx: midX + (-dy / len) * curveAmount,
+        cy: midY + (dx / len) * curveAmount,
+        alpha: 1.0,
+        heat: 1.0,
+        spacing: 16,
+        isXSlash: isX,
+      });
+
+      // Spawn Sparks
+      const sparkCount = isX ? 45 : 30;
+      for (let s = 0; s < sparkCount; s++) {
+        const t = Math.random();
+        const px = x1 + dx * t + (Math.random() - 0.5) * 16;
+        const py = y1 + dy * t + (Math.random() - 0.5) * 16;
+        const spd = Math.random() * 9 + 4;
+        const ang = Math.random() * Math.PI * 2;
+        wolvSparksRef.current.push({
+          x: px,
+          y: py,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd - 3,
+          size: Math.random() * 2.5 + 1.2,
+          alpha: 1.0,
+          life: 0,
+          maxLife: Math.floor(Math.random() * 20 + 15),
+          color: Math.random() > 0.4 ? '#FDE047' : '#EF4444',
+        });
+      }
+    };
+
+    if (customStart && customEnd) {
+      spawnSingleSlash(customStart.x, customStart.y, customEnd.x, customEnd.y);
+      if (isOverdrive) {
+        const midX = (customStart.x + customEnd.x) / 2;
+        const midY = (customStart.y + customEnd.y) / 2;
+        const dx = customEnd.x - customStart.x;
+        const dy = customEnd.y - customStart.y;
+        spawnSingleSlash(midX - dy / 2, midY + dx / 2, midX + dy / 2, midY - dx / 2, true);
+      }
+    } else {
+      alternateSlashRef.current = !alternateSlashRef.current;
+      const margin = 40;
+      if (isOverdrive) {
+        spawnSingleSlash(margin, margin, w - margin, h - margin, true);
+        spawnSingleSlash(w - margin, margin, margin, h - margin, true);
+      } else if (alternateSlashRef.current) {
+        spawnSingleSlash(w - margin, margin, margin, h - margin);
+      } else {
+        spawnSingleSlash(margin, margin, w - margin, h - margin);
+      }
+    }
+
+    // Comic Badges
+    const badgeText = isOverdrive
+      ? ['BERSERKER X-CUT!', 'ADAMANTIUM TEAR!', 'MAXIMUM RAGE!'][Math.floor(Math.random() * 3)]
+      : nextCombo >= 3
+      ? `COMBO x${nextCombo}!`
+      : ['SNIKT!', 'SHRRRK!', 'SLASH!', 'RIIIP!'][Math.floor(Math.random() * 4)];
+
+    comicBadgesRef.current.push({
+      id: Date.now() + Math.random(),
+      text: badgeText,
+      x: customEnd ? customEnd.x : w / 2,
+      y: customEnd ? customEnd.y : h / 2,
+      vx: (Math.random() - 0.5) * 1.5,
+      vy: -(Math.random() * 2 + 1.5),
+      scale: 1.3,
+      alpha: 1.0,
+      color: isOverdrive ? '#EF4444' : nextCombo >= 3 ? '#FACC15' : '#FFFFFF',
+      rotation: (Math.random() - 0.5) * 20,
+    });
+  };
+
+  const handleWolvCanvasMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const canvas = wolvCanvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * canvas.width;
+    const y = ((e.clientY - rect.top) / rect.height) * canvas.height;
+    isDraggingWolvRef.current = true;
+    lastDragPosRef.current = { x, y };
+  };
+
+  const handleWolvCanvasMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (!isDraggingWolvRef.current || !lastDragPosRef.current) return;
+    const canvas = wolvCanvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = ((e.clientX - rect.left) / rect.width) * canvas.width;
+    const y = ((e.clientY - rect.top) / rect.height) * canvas.height;
+
+    const dx = x - lastDragPosRef.current.x;
+    const dy = y - lastDragPosRef.current.y;
+    const dist = Math.sqrt(dx * dx + dy * dy);
+
+    if (dist > 35) {
+      triggerSlashStrike(lastDragPosRef.current, { x, y });
+      lastDragPosRef.current = { x, y };
+    }
+  };
+
+  const handleWolvCanvasMouseUp = () => {
+    isDraggingWolvRef.current = false;
+    lastDragPosRef.current = null;
+  };
+
+  const handleWolvCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const canvas = wolvCanvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const cx = ((e.clientX - rect.left) / rect.width) * canvas.width;
+    const cy = ((e.clientY - rect.top) / rect.height) * canvas.height;
+
+    const angle = ((Math.random() * 60 + 30) * Math.PI) / 180;
+    const len = 90;
+    const x1 = cx - Math.cos(angle) * len;
+    const y1 = cy - Math.sin(angle) * len;
+    const x2 = cx + Math.cos(angle) * len;
+    const y2 = cy + Math.sin(angle) * len;
+    triggerSlashStrike({ x: x1, y: y1 }, { x: x2, y: y2 });
+  };
+
+  const handleHealingFactor = () => {
+    soundEngine.playWhoosh(1.2);
+    slashesRef.current.forEach((s) => {
+      s.alpha = 0.2;
+      s.heat = 0;
+    });
+    setRageLevel(15);
+    setComboCount(0);
+    const canvas = wolvCanvasRef.current;
+    if (canvas) {
+      for (let i = 0; i < 40; i++) {
+        wolvSparksRef.current.push({
+          x: Math.random() * canvas.width,
+          y: Math.random() * canvas.height,
+          vx: (Math.random() - 0.5) * 2,
+          vy: -(Math.random() * 3 + 1),
+          size: Math.random() * 2 + 1,
+          alpha: 1.0,
+          life: 0,
+          maxLife: 35,
+          color: '#2DD4BF',
+        });
+      }
+      comicBadgesRef.current.push({
+        id: Date.now(),
+        text: 'HEALING FACTOR ACTIVE',
+        x: canvas.width / 2,
+        y: canvas.height / 2,
+        vx: 0,
+        vy: -1,
+        scale: 1.1,
+        alpha: 1.0,
+        color: '#2DD4BF',
+        rotation: 0,
+      });
     }
   };
 
@@ -558,66 +1020,142 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
 
         {/* 5. WOLVERINE INTERACTIVE WORKBENCH */}
         {hero.id === 'wolverine' && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center bg-zinc-950/80 border border-white/10 p-8 rounded-3xl shadow-2xl">
+          <div
+            className={`grid grid-cols-1 md:grid-cols-2 gap-8 items-center bg-zinc-950/90 border p-8 rounded-3xl shadow-2xl transition-all duration-150 ${
+              isCardShaking ? 'translate-x-1 -translate-y-0.5 scale-[1.008]' : ''
+            } ${
+              rageLevel >= 100
+                ? 'border-red-500/80 shadow-[0_0_35px_rgba(239,68,68,0.5)]'
+                : 'border-white/10'
+            }`}
+          >
             <div className="flex flex-col gap-5">
               <span className="text-xs font-mono uppercase tracking-widest text-yellow-400 flex items-center gap-2">
-                <Flame className="w-4 h-4 text-red-500" />
+                <Flame
+                  className={`w-4 h-4 ${
+                    rageLevel >= 100 ? 'text-red-500 animate-bounce' : 'text-yellow-500'
+                  }`}
+                />
                 Weapon X Adamantium Extraction &amp; Senses
               </span>
-              <h3 className="text-2xl font-bold uppercase tracking-wide">
-                Indestructible Retractable Claws
+              <h3 className="text-2xl font-bold uppercase tracking-wide flex items-center justify-between">
+                <span>Indestructible Adamantium Claws</span>
+                {rageLevel >= 100 && (
+                  <span className="text-xs px-2.5 py-1 bg-red-600/30 border border-red-500 text-red-300 font-mono rounded-full animate-pulse">
+                    BERSERKER OVERDRIVE
+                  </span>
+                )}
               </h3>
               <p className="text-xs text-zinc-400 leading-relaxed">
-                Toggle Logan’s Adamantium claws to hear the signature razor-sharp &quot;SNIKT!&quot; and watch the Berserker Rage adrenaline meter spike!
+                Click <strong className="text-red-400">SLASH!</strong> or drag across the ballistic test plate to tear through titanium with razor-sharp Adamantium claws. Chain strikes to fill adrenaline and trigger <strong className="text-yellow-400">Berserker Rage Overdrive</strong>!
               </p>
 
-              <div className="w-full bg-white/10 h-3 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-gradient-to-r from-yellow-500 to-red-600 transition-all duration-300"
-                  style={{ width: `${rageLevel}%` }}
-                />
+              {/* Berserker Adrenaline Bar */}
+              <div className="flex flex-col gap-2">
+                <div className="w-full bg-white/10 h-3 rounded-full overflow-hidden p-0.5 border border-white/5">
+                  <div
+                    className={`h-full rounded-full transition-all duration-200 ${
+                      rageLevel >= 100
+                        ? 'bg-gradient-to-r from-red-600 via-yellow-400 to-red-500 shadow-[0_0_15px_rgba(239,68,68,0.9)] animate-pulse'
+                        : 'bg-gradient-to-r from-yellow-500 to-red-600'
+                    }`}
+                    style={{ width: `${rageLevel}%` }}
+                  />
+                </div>
+
+                <div className="flex items-center justify-between text-xs font-mono">
+                  <div className="flex items-center gap-2">
+                    <span className="text-zinc-500">ADRENALINE:</span>
+                    <span
+                      className={`font-black ${
+                        rageLevel >= 100 ? 'text-yellow-300 animate-pulse' : 'text-red-400'
+                      }`}
+                    >
+                      {rageLevel}% {rageLevel >= 100 ? 'MAXIMUM BERSERKER' : 'COMBAT SURGE'}
+                    </span>
+                  </div>
+                  {comboCount > 0 && (
+                    <span className="text-yellow-400 font-black animate-pulse">
+                      COMBO x{comboCount}
+                    </span>
+                  )}
+                </div>
               </div>
 
-              <div className="flex items-center justify-between text-xs font-mono">
-                <span className="text-zinc-500">BERSERKER RAGE:</span>
-                <span className="font-bold text-red-400">{rageLevel}% ADRENALINE</span>
-              </div>
-
-              <div className="flex items-center gap-3">
+              {/* Action Buttons */}
+              <div className="flex flex-wrap items-center gap-3">
                 <button
                   onClick={handleToggleClaws}
-                  className={`flex-1 py-4 rounded-2xl font-mono text-sm font-bold tracking-widest uppercase transition active:scale-95 shadow-xl flex items-center justify-center gap-2 ${
+                  className={`flex-1 min-w-[160px] py-4 rounded-2xl font-mono text-xs font-bold tracking-widest uppercase transition active:scale-95 shadow-xl flex items-center justify-center gap-2 ${
                     clawsDrawn
-                      ? 'bg-red-600 text-white shadow-[0_0_20px_rgba(239,68,68,0.5)]'
-                      : 'bg-zinc-800 text-zinc-300 hover:text-white'
+                      ? 'bg-red-600 text-white shadow-[0_0_20px_rgba(239,68,68,0.5)] border border-red-400'
+                      : 'bg-zinc-800 text-zinc-300 hover:text-white border border-white/10 hover:border-white/20'
                   }`}
                 >
                   <Sparkles className="w-4 h-4" />
                   <span>{clawsDrawn ? 'SHEATHE CLAWS' : 'UNSHEATHE CLAWS (SNIKT!)'}</span>
                 </button>
+
                 <button
-                  onClick={() => soundEngine.playBerserkerSlash()}
-                  className="py-4 px-6 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-mono font-bold uppercase tracking-wider transition"
+                  onClick={() => triggerSlashStrike()}
+                  className={`py-4 px-6 rounded-2xl font-mono font-black text-xs uppercase tracking-wider transition active:scale-95 shadow-xl flex items-center justify-center gap-2 ${
+                    rageLevel >= 100
+                      ? 'bg-gradient-to-r from-red-600 via-amber-500 to-red-600 text-white border-2 border-yellow-300 shadow-[0_0_25px_rgba(239,68,68,0.8)] animate-pulse'
+                      : 'bg-red-600/20 hover:bg-red-600/40 border border-red-500/60 text-red-300 hover:text-white hover:border-red-400'
+                  }`}
                 >
-                  SLASH!
+                  <Swords className="w-4 h-4" />
+                  <span>
+                    {rageLevel >= 100
+                      ? `X-SLASH! (${comboCount}x)`
+                      : `SLASH! ${comboCount > 0 ? `(${comboCount}x)` : ''}`}
+                  </span>
+                </button>
+
+                <button
+                  onClick={handleHealingFactor}
+                  title="Trigger Logan's mutant cellular regeneration to heal wounds and calm rage"
+                  className="p-4 rounded-2xl bg-white/5 hover:bg-emerald-950/40 border border-white/10 hover:border-emerald-500/50 text-zinc-400 hover:text-emerald-400 transition active:scale-95 flex items-center justify-center"
+                >
+                  <HeartPulse className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            {/* Wolverine Claws Visualizer */}
-            <div className="relative h-64 bg-black/80 rounded-2xl border border-white/10 flex items-center justify-center overflow-hidden">
-              <div className="flex items-center gap-4">
-                {[0, 1, 2].map((i) => (
-                  <div
-                    key={i}
-                    className={`w-3 rounded-full bg-gradient-to-b from-white via-zinc-400 to-zinc-700 shadow-[0_0_15px_rgba(255,255,255,0.8)] transition-all duration-300 ${
-                      clawsDrawn ? 'h-48' : 'h-8 opacity-20'
-                    }`}
-                  />
-                ))}
+            {/* Wolverine Claws & Ballistic Slash Arena Canvas */}
+            <div className="relative h-72 md:h-80 bg-black rounded-2xl border border-white/15 overflow-hidden group select-none shadow-inner">
+              <canvas
+                ref={wolvCanvasRef}
+                width={560}
+                height={340}
+                onMouseDown={handleWolvCanvasMouseDown}
+                onMouseMove={handleWolvCanvasMouseMove}
+                onMouseUp={handleWolvCanvasMouseUp}
+                onClick={handleWolvCanvasClick}
+                className="w-full h-full block cursor-crosshair"
+              />
+
+              {/* Telemetry Header Badge */}
+              <div className="absolute top-3 left-3 flex items-center gap-2 text-[10px] font-mono text-zinc-400 uppercase pointer-events-none bg-black/70 px-2.5 py-1 rounded-lg border border-white/10">
+                <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
+                <span>WEAPON-X BALLISTIC PLATE // DRAG TO SLICE</span>
               </div>
-              <div className="absolute bottom-4 text-[10px] font-mono text-zinc-500 uppercase">
-                {clawsDrawn ? 'ADAMANTIUM LATTICE EXTENDED' : 'CLAWS CONCEALED IN FOREARM'}
+
+              {/* Claws Visualizer Dock in Corner */}
+              <div className="absolute bottom-3 right-3 flex items-center gap-2.5 bg-black/80 backdrop-blur-md px-3 py-2 rounded-xl border border-white/10 pointer-events-none">
+                <div className="flex items-center gap-1.5">
+                  {[0, 1, 2].map((i) => (
+                    <div
+                      key={i}
+                      className={`w-1.5 rounded-full bg-gradient-to-b from-white via-zinc-300 to-zinc-600 shadow-[0_0_8px_rgba(255,255,255,0.7)] transition-all duration-300 ${
+                        clawsDrawn ? 'h-7' : 'h-2 opacity-30'
+                      }`}
+                    />
+                  ))}
+                </div>
+                <span className="text-[9px] font-mono font-bold text-zinc-400 uppercase">
+                  {clawsDrawn ? 'CLAWS EXTENDED' : 'CLAWS SHEATHED'}
+                </span>
               </div>
             </div>
           </div>
