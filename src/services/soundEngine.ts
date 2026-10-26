@@ -413,6 +413,52 @@ class SoundEngine {
     sub.stop(t + 0.22);
   }
 
+  public playMagneticRecall() {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+
+    const t = this.ctx.currentTime;
+    // Magnetic pulse whistle
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(220, t);
+    osc.frequency.exponentialRampToValueAtTime(1400, t + 0.25);
+    gain.gain.setValueAtTime(0.01, t);
+    gain.gain.linearRampToValueAtTime(0.3, t + 0.2);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.29);
+
+    setTimeout(() => {
+      this.playShieldClang();
+    }, 220);
+  }
+
+  public playShieldSlam() {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+
+    this.playShieldClang();
+
+    const t = this.ctx.currentTime;
+    const sub = this.ctx.createOscillator();
+    const subG = this.ctx.createGain();
+    sub.type = 'triangle';
+    sub.frequency.setValueAtTime(120, t);
+    sub.frequency.exponentialRampToValueAtTime(25, t + 0.4);
+    subG.gain.setValueAtTime(0.6, t);
+    subG.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+    sub.connect(subG);
+    subG.connect(this.ctx.destination);
+    sub.start(t);
+    sub.stop(t + 0.46);
+  }
+
   // --- 4. THOR ACOUSTIC ENGINE ---
   public playThunderClap() {
     if (this.isMuted) return;
@@ -464,6 +510,62 @@ class SoundEngine {
     subGain.connect(this.ctx.destination);
     subOsc.start(t + 0.05);
     subOsc.stop(t + 0.8);
+  }
+
+  public playBifrostBeam() {
+    if (this.isMuted) return;
+    this.initContext();
+    if (!this.ctx) return;
+
+    const t = this.ctx.currentTime;
+
+    // Cosmic ascending chord
+    const freqs = [196, 293.66, 392, 587.33, 880];
+    freqs.forEach((f, idx) => {
+      if (!this.ctx) return;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(f, t + idx * 0.04);
+      osc.frequency.exponentialRampToValueAtTime(f * 1.5, t + idx * 0.04 + 0.7);
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(600, t);
+      filter.frequency.exponentialRampToValueAtTime(3200, t + 0.6);
+
+      gain.gain.setValueAtTime(0.01, t);
+      gain.gain.linearRampToValueAtTime(0.2, t + idx * 0.04 + 0.3);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ctx.destination);
+
+      osc.start(t + idx * 0.04);
+      osc.stop(t + 0.95);
+    });
+
+    // Deep Bifrost portal hum
+    const hum = this.ctx.createOscillator();
+    const humGain = this.ctx.createGain();
+    hum.type = 'sine';
+    hum.frequency.setValueAtTime(50, t);
+    hum.frequency.linearRampToValueAtTime(75, t + 0.5);
+    hum.frequency.exponentialRampToValueAtTime(25, t + 1.0);
+    humGain.gain.setValueAtTime(0.4, t);
+    humGain.gain.exponentialRampToValueAtTime(0.001, t + 1.1);
+
+    hum.connect(humGain);
+    humGain.connect(this.ctx.destination);
+    hum.start(t);
+    hum.stop(t + 1.15);
+  }
+
+  public playMjolnirSpin() {
+    if (this.isMuted) return;
+    this.playWhoosh(1.8);
+    setTimeout(() => this.playThunderClap(), 120);
   }
 
   // --- 5. WOLVERINE ACOUSTIC ENGINE ---

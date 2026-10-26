@@ -23,6 +23,7 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
   const [arcCharge, setArcCharge] = useState(0);
   const [isChargingArc, setIsChargingArc] = useState(false);
   const [unibeamFired, setUnibeamFired] = useState(false);
+  const [repulsorPulse, setRepulsorPulse] = useState(false);
   const chargeIntervalRef = useRef<number | null>(null);
 
   // 2. Spider-Man Web Lab
@@ -33,11 +34,18 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
 
   // 3. Captain America Shield Simulator
   const capCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const shieldRef = useRef({ x: 200, y: 150, vx: 0, vy: 0, spinning: false, angle: 0 });
+  const shieldRef = useRef({ x: 240, y: 128, vx: 0, vy: 0, spinning: false, angle: 0 });
+  const isRecallingRef = useRef(false);
+  const capSparksRef = useRef<{ x: number; y: number; vx: number; vy: number; alpha: number; color: string }[]>([]);
+  const capShockwavesRef = useRef<{ x: number; y: number; radius: number; maxRadius: number; alpha: number }[]>([]);
 
   // 4. Thor Lightning Arena
   const thorCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const lightningBoltsRef = useRef<{ branches: { x: number; y: number }[]; alpha: number }[]>([]);
+  const [thorVoltage, setThorVoltage] = useState(1.21);
+  const [bifrostActive, setBifrostActive] = useState(false);
+  const bifrostBeamsRef = useRef<{ x: number; width: number; alpha: number }[]>([]);
+  const thorSparksRef = useRef<{ x: number; y: number; vx: number; vy: number; alpha: number; color: string }[]>([]);
 
   // 5. Wolverine Berserker Rage & Interactive Adamantium Slash Arena
   const [clawsDrawn, setClawsDrawn] = useState(false);
@@ -93,7 +101,7 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
   const isDraggingWolvRef = useRef<boolean>(false);
   const lastDragPosRef = useRef<{ x: number; y: number } | null>(null);
 
-  // --- IRON MAN CHARGE LOGIC ---
+  // --- IRON MAN CHARGE & REPULSOR LOGIC ---
   const handleStartArcCharge = () => {
     setIsChargingArc(true);
     soundEngine.playArcReactorCharge();
@@ -110,15 +118,34 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
 
   const handleReleaseArcCharge = () => {
     if (chargeIntervalRef.current) clearInterval(chargeIntervalRef.current);
+    if (!isChargingArc) return;
     setIsChargingArc(false);
     if (arcCharge >= 70) {
       soundEngine.playUnibeam();
       setUnibeamFired(true);
-      setTimeout(() => setUnibeamFired(false), 800);
+      setTimeout(() => setUnibeamFired(false), 900);
     } else {
       soundEngine.playRepulsor();
+      setRepulsorPulse(true);
+      setTimeout(() => setRepulsorPulse(false), 350);
     }
     setArcCharge(0);
+  };
+
+  const handleInstantRepulsor = () => {
+    soundEngine.playRepulsor();
+    setRepulsorPulse(true);
+    setTimeout(() => setRepulsorPulse(false), 350);
+  };
+
+  const handleInstantUnibeam = () => {
+    soundEngine.playUnibeam();
+    setUnibeamFired(true);
+    setArcCharge(100);
+    setTimeout(() => {
+      setUnibeamFired(false);
+      setArcCharge(0);
+    }, 900);
   };
 
   // --- SPIDER-MAN WEB CANVAS LOOP ---
@@ -130,7 +157,10 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
     if (!ctx) return;
 
     let animId: number;
+    let frame = 0;
+
     const render = () => {
+      frame++;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
       // Draw web grid
@@ -141,6 +171,61 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
         ctx.moveTo(x, 0);
         ctx.lineTo(x, canvas.height);
         ctx.stroke();
+      }
+      for (let y = 0; y < canvas.height; y += 30) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+      }
+
+      // Spider-Sense Radial Danger Waves & Threat Reticles
+      if (spiderSenseActive) {
+        const cx = canvas.width / 2;
+        const cy = canvas.height - 20;
+
+        // Radiating wavy danger arcs
+        for (let r = 1; r <= 4; r++) {
+          const radius = ((frame * 3 + r * 50) % 200) + 20;
+          const alpha = Math.max(0, 1 - radius / 220);
+
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, cy, radius, -Math.PI * 0.85, -Math.PI * 0.15);
+          ctx.strokeStyle =
+            r % 2 === 0
+              ? `rgba(250, 204, 21, ${alpha * 0.9})`
+              : `rgba(239, 68, 68, ${alpha * 0.9})`;
+          ctx.lineWidth = 2.5;
+          ctx.shadowColor = '#FACC15';
+          ctx.shadowBlur = 10;
+          ctx.setLineDash([8, 6]);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Tactical Threat Target Reticles
+        const targets = [
+          { x: 120, y: 70 },
+          { x: 360, y: 85 },
+          { x: 240, y: 50 },
+        ];
+        targets.forEach((t, i) => {
+          const pulse = Math.sin(frame * 0.1 + i) * 3;
+          ctx.save();
+          ctx.strokeStyle = '#EF4444';
+          ctx.lineWidth = 1.5;
+          ctx.shadowColor = '#EF4444';
+          ctx.shadowBlur = 8;
+          ctx.beginPath();
+          ctx.arc(t.x, t.y, 14 + pulse, 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.fillStyle = '#FACC15';
+          ctx.font = '9px monospace';
+          ctx.fillText('⚠ THREAT', t.x - 22, t.y - 18);
+          ctx.restore();
+        });
       }
 
       // Draw webs
@@ -157,6 +242,11 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
         ctx.lineTo(w.x2, w.y2);
         ctx.stroke();
 
+        ctx.fillStyle = `rgba(0, 180, 216, ${w.alpha})`;
+        ctx.beginPath();
+        ctx.arc(w.x2, w.y2, 3, 0, Math.PI * 2);
+        ctx.fill();
+
         if (w.alpha <= 0) {
           websRef.current.splice(i, 1);
         }
@@ -167,14 +257,18 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
 
     render();
     return () => cancelAnimationFrame(animId);
-  }, [hero.id]);
+  }, [hero.id, spiderSenseActive]);
 
   const handleSpideyCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (webFluidReserve <= 0) {
+      soundEngine.playHudClick();
+      return;
+    }
     const canvas = spideyCanvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const x = ((e.clientX - rect.left) / rect.width) * canvas.width;
+    const y = ((e.clientY - rect.top) / rect.height) * canvas.height;
 
     soundEngine.playWebShoot();
     setWebFluidReserve((r) => Math.max(0, r - 5));
@@ -186,6 +280,30 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
       y2: y,
       alpha: 1,
     });
+  };
+
+  const handleWebBurst = () => {
+    if (webFluidReserve <= 0) {
+      soundEngine.playHudClick();
+      return;
+    }
+    const canvas = spideyCanvasRef.current;
+    if (!canvas) return;
+
+    soundEngine.playWebShoot();
+    setWebFluidReserve((r) => Math.max(0, r - 15));
+
+    const count = 5;
+    for (let i = 0; i < count; i++) {
+      const spreadX = (canvas.width / (count + 1)) * (i + 1);
+      websRef.current.push({
+        x1: canvas.width / 2,
+        y1: canvas.height,
+        x2: spreadX + (Math.random() - 0.5) * 40,
+        y2: Math.random() * 80 + 35,
+        alpha: 1.0,
+      });
+    }
   };
 
   // --- CAPTAIN AMERICA SHIELD CANVAS LOOP ---
@@ -203,7 +321,28 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
       // Update shield physics
-      if (s.spinning) {
+      if (isRecallingRef.current) {
+        const dockX = canvas.width / 2;
+        const dockY = canvas.height - 36;
+        const dx = dockX - s.x;
+        const dy = dockY - s.y;
+        const dist = Math.sqrt(dx * dx + dy * dy);
+
+        if (dist < 18) {
+          s.x = dockX;
+          s.y = dockY;
+          s.vx = 0;
+          s.vy = 0;
+          s.spinning = false;
+          isRecallingRef.current = false;
+        } else {
+          s.vx = (dx / dist) * 22;
+          s.vy = (dy / dist) * 22;
+          s.x += s.vx;
+          s.y += s.vy;
+          s.angle += 0.35;
+        }
+      } else if (s.spinning) {
         s.x += s.vx;
         s.y += s.vy;
         s.angle += 0.25;
@@ -211,34 +350,94 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
         // Bounce off walls
         const r = 24;
         let bounced = false;
+        let bounceX = s.x;
+        let bounceY = s.y;
+
         if (s.x - r < 0) {
           s.x = r;
-          s.vx = -s.vx * 0.95;
+          s.vx = -s.vx * 0.96;
           bounced = true;
+          bounceX = 0;
         } else if (s.x + r > canvas.width) {
           s.x = canvas.width - r;
-          s.vx = -s.vx * 0.95;
+          s.vx = -s.vx * 0.96;
           bounced = true;
+          bounceX = canvas.width;
         }
         if (s.y - r < 0) {
           s.y = r;
-          s.vy = -s.vy * 0.95;
+          s.vy = -s.vy * 0.96;
           bounced = true;
+          bounceY = 0;
         } else if (s.y + r > canvas.height) {
           s.y = canvas.height - r;
-          s.vy = -s.vy * 0.95;
+          s.vy = -s.vy * 0.96;
           bounced = true;
+          bounceY = canvas.height;
         }
 
         if (bounced) {
           soundEngine.playShieldClang();
+          // Wall sparks
+          for (let k = 0; k < 12; k++) {
+            const spd = Math.random() * 6 + 2;
+            const ang = Math.random() * Math.PI * 2;
+            capSparksRef.current.push({
+              x: bounceX,
+              y: bounceY,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd,
+              alpha: 1.0,
+              color: Math.random() > 0.5 ? '#FFFFFF' : '#38BDF8',
+            });
+          }
+          capShockwavesRef.current.push({
+            x: bounceX,
+            y: bounceY,
+            radius: 4,
+            maxRadius: 28,
+            alpha: 0.8,
+          });
         }
 
-        // Friction slow down
-        s.vx *= 0.99;
-        s.vy *= 0.99;
-        if (Math.abs(s.vx) < 0.2 && Math.abs(s.vy) < 0.2) {
+        s.vx *= 0.992;
+        s.vy *= 0.992;
+        if (Math.abs(s.vx) < 0.25 && Math.abs(s.vy) < 0.25) {
           s.spinning = false;
+        }
+      }
+
+      // Render Cap Shockwaves
+      for (let sw = capShockwavesRef.current.length - 1; sw >= 0; sw--) {
+        const ring = capShockwavesRef.current[sw];
+        ring.radius += 2.5;
+        ring.alpha -= 0.04;
+        ctx.strokeStyle = `rgba(56, 189, 248, ${Math.max(0, ring.alpha)})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(ring.x, ring.y, ring.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        if (ring.alpha <= 0) {
+          capShockwavesRef.current.splice(sw, 1);
+        }
+      }
+
+      // Render Cap Sparks
+      for (let sp = capSparksRef.current.length - 1; sp >= 0; sp--) {
+        const p = capSparksRef.current[sp];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.alpha -= 0.04;
+        ctx.strokeStyle = p.color;
+        ctx.globalAlpha = Math.max(0, p.alpha);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x - p.vx * 1.5, p.y - p.vy * 1.5);
+        ctx.stroke();
+        ctx.globalAlpha = 1.0;
+        if (p.alpha <= 0) {
+          capSparksRef.current.splice(sp, 1);
         }
       }
 
@@ -287,15 +486,59 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
     return () => cancelAnimationFrame(animId);
   }, [hero.id]);
 
-  const handleThrowShield = () => {
+  const handleThrowShield = (targetX?: number, targetY?: number) => {
     soundEngine.playShieldThrow();
+    isRecallingRef.current = false;
     const s = shieldRef.current;
-    s.vx = (Math.random() - 0.5) * 22;
-    s.vy = -(Math.random() * 12 + 10);
+    if (targetX !== undefined && targetY !== undefined) {
+      const dx = targetX - s.x;
+      const dy = targetY - s.y;
+      const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+      s.vx = (dx / dist) * 22;
+      s.vy = (dy / dist) * 22;
+    } else {
+      s.vx = (Math.random() - 0.5) * 24;
+      s.vy = -(Math.random() * 14 + 10);
+    }
     s.spinning = true;
   };
 
-  // --- THOR LIGHTNING CANVAS LOOP ---
+  const handleMagneticRecall = () => {
+    isRecallingRef.current = true;
+    soundEngine.playMagneticRecall();
+  };
+
+  const handleShieldSlam = () => {
+    isRecallingRef.current = false;
+    soundEngine.playShieldSlam();
+    const canvas = capCanvasRef.current;
+    const s = shieldRef.current;
+    if (canvas) {
+      s.x = canvas.width / 2;
+      s.y = canvas.height / 2;
+      s.vx = (Math.random() - 0.5) * 26;
+      s.vy = (Math.random() - 0.5) * 26;
+      s.spinning = true;
+      capShockwavesRef.current.push({
+        x: canvas.width / 2,
+        y: canvas.height / 2,
+        radius: 10,
+        maxRadius: 220,
+        alpha: 1.0,
+      });
+    }
+  };
+
+  const handleCapCanvasClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const canvas = capCanvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const targetX = ((e.clientX - rect.left) / rect.width) * canvas.width;
+    const targetY = ((e.clientY - rect.top) / rect.height) * canvas.height;
+    handleThrowShield(targetX, targetY);
+  };
+
+  // --- THOR LIGHTNING & BIFROST CANVAS LOOP ---
   useEffect(() => {
     if (hero.id !== 'thor') return;
     const canvas = thorCanvasRef.current;
@@ -304,9 +547,38 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
     if (!ctx) return;
 
     let animId: number;
+    let frame = 0;
+
     const render = () => {
+      frame++;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
+      // Render Bifrost Beams
+      for (let b = bifrostBeamsRef.current.length - 1; b >= 0; b--) {
+        const beam = bifrostBeamsRef.current[b];
+        beam.alpha -= 0.015;
+
+        // Prismatic multi-color gradients
+        const grad = ctx.createLinearGradient(beam.x - beam.width / 2, 0, beam.x + beam.width / 2, 0);
+        grad.addColorStop(0, `rgba(236, 72, 153, ${beam.alpha * 0.7})`);
+        grad.addColorStop(0.25, `rgba(168, 85, 247, ${beam.alpha * 0.9})`);
+        grad.addColorStop(0.5, `rgba(59, 130, 246, ${beam.alpha})`);
+        grad.addColorStop(0.75, `rgba(6, 182, 212, ${beam.alpha * 0.9})`);
+        grad.addColorStop(1, `rgba(234, 179, 8, ${beam.alpha * 0.7})`);
+
+        ctx.fillStyle = grad;
+        ctx.fillRect(beam.x - beam.width / 2, 0, beam.width, canvas.height);
+
+        // Core white-hot pillar
+        ctx.fillStyle = `rgba(255, 255, 255, ${beam.alpha * 0.8})`;
+        ctx.fillRect(beam.x - 8, 0, 16, canvas.height);
+
+        if (beam.alpha <= 0) {
+          bifrostBeamsRef.current.splice(b, 1);
+        }
+      }
+
+      // Render Lightning Bolts
       for (let i = lightningBoltsRef.current.length - 1; i >= 0; i--) {
         const bolt = lightningBoltsRef.current[i];
         bolt.alpha -= 0.04;
@@ -328,6 +600,28 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
         }
       }
 
+      // Render Thor Sparks
+      for (let sp = thorSparksRef.current.length - 1; sp >= 0; sp--) {
+        const p = thorSparksRef.current[sp];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.18;
+        p.alpha -= 0.035;
+
+        ctx.strokeStyle = p.color;
+        ctx.globalAlpha = Math.max(0, p.alpha);
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x - p.vx * 1.5, p.y - p.vy * 1.5);
+        ctx.stroke();
+        ctx.globalAlpha = 1.0;
+
+        if (p.alpha <= 0) {
+          thorSparksRef.current.splice(sp, 1);
+        }
+      }
+
       animId = requestAnimationFrame(render);
     };
 
@@ -335,29 +629,87 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
     return () => cancelAnimationFrame(animId);
   }, [hero.id]);
 
-  const handleSummonLightning = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const handleSummonLightning = (e?: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = thorCanvasRef.current;
     if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const targetX = e.clientX - rect.left;
-    const targetY = e.clientY - rect.top;
 
     soundEngine.playThunderClap();
+    setThorVoltage((v) => +(v + (Math.random() * 2 + 1)).toFixed(2));
 
-    // Generate jagged lightning branch
-    const startX = targetX + (Math.random() - 0.5) * 60;
+    let targetX = canvas.width / 2 + (Math.random() - 0.5) * 80;
+    let targetY = canvas.height - 30;
+
+    if (e) {
+      const rect = canvas.getBoundingClientRect();
+      targetX = ((e.clientX - rect.left) / rect.width) * canvas.width;
+      targetY = ((e.clientY - rect.top) / rect.height) * canvas.height;
+    }
+
+    const startX = targetX + (Math.random() - 0.5) * 80;
     const startY = 0;
-    const steps = 12;
+    const steps = 14;
     const branches = [{ x: startX, y: startY }];
 
     for (let i = 1; i <= steps; i++) {
       const prog = i / steps;
-      const curX = startX + (targetX - startX) * prog + (Math.random() - 0.5) * 35;
+      const curX = startX + (targetX - startX) * prog + (Math.random() - 0.5) * 40;
       const curY = startY + (targetY - startY) * prog;
       branches.push({ x: curX, y: curY });
     }
 
     lightningBoltsRef.current.push({ branches, alpha: 1.0 });
+
+    // Sparks at strike ground
+    for (let k = 0; k < 18; k++) {
+      const spd = Math.random() * 7 + 3;
+      const ang = Math.random() * Math.PI * 2;
+      thorSparksRef.current.push({
+        x: targetX,
+        y: targetY,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 3,
+        alpha: 1.0,
+        color: Math.random() > 0.4 ? '#38BDF8' : '#FDE047',
+      });
+    }
+  };
+
+  const handleOpenBifrost = () => {
+    soundEngine.playBifrostBeam();
+    setBifrostActive(true);
+    setThorVoltage((v) => +(v + 10.0).toFixed(2));
+    const canvas = thorCanvasRef.current;
+    if (canvas) {
+      bifrostBeamsRef.current.push({
+        x: canvas.width / 2,
+        width: 75,
+        alpha: 1.0,
+      });
+    }
+    setTimeout(() => setBifrostActive(false), 1800);
+  };
+
+  const handleStormbreakerCyclone = () => {
+    soundEngine.playMjolnirSpin();
+    setThorVoltage((v) => +(v + 5.5).toFixed(2));
+    const canvas = thorCanvasRef.current;
+    if (!canvas) return;
+
+    [0.2, 0.4, 0.6, 0.8].forEach((ratio) => {
+      const targetX = canvas.width * ratio + (Math.random() - 0.5) * 30;
+      const targetY = canvas.height - 20;
+      const startX = targetX + (Math.random() - 0.5) * 60;
+      const steps = 12;
+      const branches = [{ x: startX, y: 0 }];
+      for (let i = 1; i <= steps; i++) {
+        const prog = i / steps;
+        branches.push({
+          x: startX + (targetX - startX) * prog + (Math.random() - 0.5) * 35,
+          y: targetY * prog,
+        });
+      }
+      lightningBoltsRef.current.push({ branches, alpha: 1.0 });
+    });
   };
 
   // --- WOLVERINE CANVAS RENDER LOOP ---
@@ -827,7 +1179,7 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
                 Unibeam Particle Lance Capacitor
               </h3>
               <p className="text-xs text-zinc-400 leading-relaxed">
-                Click and hold the Arc Reactor to spin up the repulsor core capacitors. Release above 70% to unleash a full concentrated Unibeam plasma blast!
+                Click and hold to spin up the repulsor core capacitors, or fire rapid palm repulsors and instant Unibeam discharges!
               </p>
 
               <div className="w-full bg-white/10 h-3 rounded-full overflow-hidden">
@@ -846,31 +1198,68 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
                 <span className="font-bold text-cyan-400">{arcCharge}% GIGAWATTS</span>
               </div>
 
-              <button
-                onMouseDown={handleStartArcCharge}
-                onMouseUp={handleReleaseArcCharge}
-                onTouchStart={handleStartArcCharge}
-                onTouchEnd={handleReleaseArcCharge}
-                className="w-full py-4 rounded-2xl bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 hover:to-rose-600 text-white font-mono text-sm font-bold tracking-widest uppercase transition active:scale-95 shadow-xl select-none"
-              >
-                {isChargingArc ? `CHARGING (${arcCharge}%) ... RELEASE TO FIRE!` : 'HOLD TO CHARGE UNIBEAM'}
-              </button>
+              {/* Iron Man Tactical Controls */}
+              <div className="flex flex-col gap-3">
+                <button
+                  onMouseDown={handleStartArcCharge}
+                  onMouseUp={handleReleaseArcCharge}
+                  onMouseLeave={handleReleaseArcCharge}
+                  onTouchStart={handleStartArcCharge}
+                  onTouchEnd={handleReleaseArcCharge}
+                  className="w-full py-4 rounded-2xl bg-gradient-to-r from-red-600 via-rose-600 to-red-600 hover:from-red-500 hover:to-rose-500 text-white font-mono text-xs sm:text-sm font-bold tracking-widest uppercase transition active:scale-95 shadow-xl select-none flex items-center justify-center gap-2"
+                >
+                  <Zap
+                    className={`w-4 h-4 ${
+                      isChargingArc ? 'text-yellow-300 animate-spin' : 'text-cyan-300'
+                    }`}
+                  />
+                  <span>
+                    {isChargingArc
+                      ? `CHARGING (${arcCharge}%) ... RELEASE TO FIRE!`
+                      : 'HOLD TO CHARGE UNIBEAM'}
+                  </span>
+                </button>
+
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={handleInstantRepulsor}
+                    className="flex-1 py-3 px-4 rounded-xl bg-cyan-950/40 hover:bg-cyan-900/60 border border-cyan-500/30 hover:border-cyan-400 text-xs font-mono font-bold uppercase tracking-wider text-cyan-300 hover:text-white transition active:scale-95 flex items-center justify-center gap-2"
+                  >
+                    <Crosshair className="w-3.5 h-3.5" />
+                    <span>REPULSOR BLAST</span>
+                  </button>
+                  <button
+                    onClick={handleInstantUnibeam}
+                    className="flex-1 py-3 px-4 rounded-xl bg-red-950/40 hover:bg-red-900/60 border border-red-500/30 hover:border-red-400 text-xs font-mono font-bold uppercase tracking-wider text-red-300 hover:text-white transition active:scale-95 flex items-center justify-center gap-2"
+                  >
+                    <Flame className="w-3.5 h-3.5" />
+                    <span>MAX UNIBEAM</span>
+                  </button>
+                </div>
+              </div>
             </div>
 
             {/* Arc Reactor Visualizer Pod */}
-            <div className="relative h-64 bg-black/80 rounded-2xl border border-white/10 flex items-center justify-center overflow-hidden">
+            <div
+              onClick={handleInstantRepulsor}
+              title="Click Arc Reactor to fire Repulsor Pulse"
+              className="relative h-64 bg-black/80 rounded-2xl border border-white/10 flex items-center justify-center overflow-hidden cursor-pointer group"
+            >
               {unibeamFired && (
-                <div className="absolute inset-0 bg-cyan-400/30 animate-ping pointer-events-none" />
+                <div className="absolute inset-0 bg-cyan-400/40 animate-ping pointer-events-none" />
+              )}
+              {repulsorPulse && (
+                <div className="absolute inset-0 bg-cyan-300/20 animate-pulse pointer-events-none" />
               )}
               {/* Outer Reactor Ring */}
               <div
-                className={`w-36 h-36 rounded-full border-4 border-dashed border-cyan-400/40 flex items-center justify-center transition-transform duration-700 ${
-                  isChargingArc ? 'animate-spin' : ''
+                className={`w-36 h-36 rounded-full border-4 border-dashed border-cyan-400/40 group-hover:border-cyan-300 flex items-center justify-center transition-all duration-700 ${
+                  isChargingArc ? 'animate-spin scale-110' : ''
                 }`}
               >
                 {/* Inner Core */}
                 <div
-                  className="w-24 h-24 rounded-full border-2 border-cyan-300 flex items-center justify-center shadow-[0_0_40px_#00F0FF]"
+                  className="w-24 h-24 rounded-full border-2 border-cyan-300 flex items-center justify-center shadow-[0_0_40px_#00F0FF] transition-transform group-hover:scale-105"
                   style={{
                     backgroundColor: `rgba(0, 240, 255, ${0.2 + arcCharge * 0.008})`,
                   }}
@@ -879,6 +1268,9 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
                     {arcCharge > 0 ? `${arcCharge}%` : 'STARK'}
                   </span>
                 </div>
+              </div>
+              <div className="absolute bottom-3 text-[9px] font-mono text-zinc-500 uppercase tracking-widest pointer-events-none">
+                CLICK POD FOR REPULSOR PULSE
               </div>
             </div>
           </div>
@@ -896,7 +1288,7 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
                 155,400 PSI Polymer Fluid Ballistics
               </h3>
               <p className="text-xs text-zinc-400 leading-relaxed">
-                Click anywhere on the targeting canvas to fire high-tensile elastic web strands with authentic pneumatic sound synthesis.
+                Click the canvas to shoot web anchors, fire rapid web-burst nets, or trigger Spider-Sense radar to detect incoming threats.
               </p>
 
               <div className="flex items-center justify-between text-xs font-mono">
@@ -904,20 +1296,41 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
                 <span className="font-bold text-[#00B4D8]">{webFluidReserve}% FLUID</span>
               </div>
 
-              <div className="flex items-center gap-3">
+              {/* Spider-Man Action Controls */}
+              <div className="flex flex-wrap items-center gap-3">
                 <button
                   onClick={() => {
                     soundEngine.playSpiderSense();
                     setSpiderSenseActive(true);
-                    setTimeout(() => setSpiderSenseActive(false), 1500);
+                    setTimeout(() => setSpiderSenseActive(false), 2000);
                   }}
-                  className="flex-1 py-3 px-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-mono font-bold uppercase transition flex items-center justify-center gap-2"
+                  className={`flex-1 min-w-[150px] py-3 px-4 rounded-xl font-mono text-xs font-bold uppercase transition flex items-center justify-center gap-2 border ${
+                    spiderSenseActive
+                      ? 'bg-red-600 text-white border-red-400 shadow-[0_0_20px_rgba(239,68,68,0.6)] animate-pulse'
+                      : 'bg-white/5 hover:bg-white/10 border-white/15 text-zinc-300 hover:text-white'
+                  }`}
                 >
-                  <Activity className="w-3.5 h-3.5 text-yellow-400" />
-                  <span>{spiderSenseActive ? 'RADAR ACTIVE!' : 'TRIGGER SPIDER-SENSE'}</span>
+                  <Activity
+                    className={`w-3.5 h-3.5 ${
+                      spiderSenseActive ? 'text-yellow-300 animate-spin' : 'text-yellow-400'
+                    }`}
+                  />
+                  <span>{spiderSenseActive ? 'RADAR ACTIVE!' : 'SPIDER-SENSE'}</span>
                 </button>
+
                 <button
-                  onClick={() => setWebFluidReserve(100)}
+                  onClick={handleWebBurst}
+                  className="py-3 px-4 rounded-xl bg-cyan-950/50 hover:bg-cyan-900/70 border border-cyan-500/40 hover:border-cyan-400 text-xs font-mono font-bold uppercase tracking-wider text-cyan-300 hover:text-white transition active:scale-95 flex items-center justify-center gap-2"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>WEB-BURST (THWIP!)</span>
+                </button>
+
+                <button
+                  onClick={() => {
+                    soundEngine.playHudClick();
+                    setWebFluidReserve(100);
+                  }}
                   className="p-3 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-mono transition"
                   title="Reload Cartridges"
                 >
@@ -935,9 +1348,15 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
                 onClick={handleSpideyCanvasClick}
                 className="w-full h-full block"
               />
-              <div className="absolute top-3 left-3 text-[10px] font-mono text-zinc-500 uppercase pointer-events-none">
-                CLICK TO FIRE WEB ANCHOR
+              <div className="absolute top-3 left-3 text-[10px] font-mono text-zinc-500 uppercase pointer-events-none flex items-center gap-2">
+                <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-ping" />
+                <span>CLICK CANVAS TO FIRE WEB ANCHOR</span>
               </div>
+              {webFluidReserve <= 0 && (
+                <div className="absolute inset-0 bg-red-950/70 backdrop-blur-sm flex items-center justify-center text-xs font-mono font-bold text-red-400 uppercase tracking-widest border border-red-500 pointer-events-none">
+                  CARTRIDGE EMPTY // CLICK RELOAD
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -951,31 +1370,53 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
                 Wakandan Vibranium Kinetic Damping
               </span>
               <h3 className="text-2xl font-bold uppercase tracking-wide">
-                Kinetic Ricochet Simulator
+                Kinetic Ricochet &amp; Gauntlet Bench
               </h3>
               <p className="text-xs text-zinc-400 leading-relaxed">
-                Click the launch button to throw Captain America’s 12-lb Vibranium disc. Listen as it bounces off boundaries with zero kinetic deformation and harmonic ringing clangs!
+                Throw the 12-lb Vibranium disc, recall it via Stark magnetic gauntlet, or slam it into the deck for a massive kinetic shockwave.
               </p>
 
-              <button
-                onClick={handleThrowShield}
-                className="w-full py-4 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-mono text-sm font-bold tracking-widest uppercase transition active:scale-95 shadow-xl flex items-center justify-center gap-2"
-              >
-                <Shield className="w-4 h-4" />
-                <span>THROW VIBRANIUM SHIELD</span>
-              </button>
+              {/* Cap Action Controls */}
+              <div className="flex flex-col gap-3">
+                <button
+                  onClick={() => handleThrowShield()}
+                  className="w-full py-4 rounded-2xl bg-blue-600 hover:bg-blue-500 text-white font-mono text-xs sm:text-sm font-bold tracking-widest uppercase transition active:scale-95 shadow-xl flex items-center justify-center gap-2 border border-blue-400/40"
+                >
+                  <Shield className="w-4 h-4" />
+                  <span>THROW VIBRANIUM SHIELD</span>
+                </button>
+
+                <div className="flex items-center gap-3">
+                  <button
+                    onClick={handleMagneticRecall}
+                    className="flex-1 py-3 px-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-mono font-bold uppercase tracking-wider text-blue-300 hover:text-white transition active:scale-95 flex items-center justify-center gap-2"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 text-blue-400" />
+                    <span>MAGNETIC RECALL</span>
+                  </button>
+                  <button
+                    onClick={handleShieldSlam}
+                    className="flex-1 py-3 px-4 rounded-xl bg-red-950/40 hover:bg-red-900/60 border border-red-500/30 hover:border-red-400 text-xs font-mono font-bold uppercase tracking-wider text-red-300 hover:text-white transition active:scale-95 flex items-center justify-center gap-2"
+                  >
+                    <Flame className="w-3.5 h-3.5 text-red-400" />
+                    <span>SHIELD SLAM</span>
+                  </button>
+                </div>
+              </div>
             </div>
 
             {/* Cap Shield Physics Arena */}
-            <div className="relative h-64 bg-black/90 rounded-2xl border border-white/10 overflow-hidden">
+            <div className="relative h-64 bg-black/90 rounded-2xl border border-white/10 overflow-hidden cursor-crosshair">
               <canvas
                 ref={capCanvasRef}
                 width={480}
                 height={256}
+                onClick={handleCapCanvasClick}
                 className="w-full h-full block"
               />
-              <div className="absolute top-3 left-3 text-[10px] font-mono text-zinc-500 uppercase pointer-events-none">
-                VIBRANIUM KINETIC BOUNCE CHAMBER
+              <div className="absolute top-3 left-3 text-[10px] font-mono text-zinc-500 uppercase pointer-events-none flex items-center gap-2">
+                <span className="w-1.5 h-1.5 rounded-full bg-blue-400 animate-ping" />
+                <span>CLICK CHAMBER TO AIM &amp; THROW SHIELD</span>
               </div>
             </div>
           </div>
@@ -986,24 +1427,55 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-center bg-zinc-950/80 border border-white/10 p-8 rounded-3xl shadow-2xl">
             <div className="flex flex-col gap-5">
               <span className="text-xs font-mono uppercase tracking-widest text-sky-400 flex items-center gap-2">
-                <Zap className="w-4 h-4" />
-                Stormbreaker Bifrost Catalyst
+                <Zap className="w-4 h-4 text-yellow-400" />
+                Stormbreaker &amp; Mjolnir Bifrost Catalyst
               </span>
               <h3 className="text-2xl font-bold uppercase tracking-wide">
                 Stellar Lightning Storm Harness
               </h3>
               <p className="text-xs text-zinc-400 leading-relaxed">
-                Click anywhere on the celestial tempest arena to channel stellar lightning strikes from the heavens through enchanted Nidavellir Uru metal!
+                Channel stellar thunderbolts from the heavens, open the cosmic Bifrost portal, or summon an Asgardian tempest cyclone.
               </p>
 
               <div className="flex items-center justify-between text-xs font-mono">
                 <span className="text-zinc-500">POTENTIAL DIFFERENCE:</span>
-                <span className="font-bold text-sky-400">1.21 BILLION VOLTS</span>
+                <span className="font-bold text-sky-400">{thorVoltage} GIGAVOLTS</span>
+              </div>
+
+              {/* Thor Action Controls */}
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  onClick={() => handleSummonLightning()}
+                  className="flex-1 min-w-[160px] py-4 rounded-2xl bg-gradient-to-r from-sky-600 via-cyan-500 to-sky-600 hover:from-sky-500 hover:to-cyan-400 text-white font-mono text-xs font-bold tracking-widest uppercase transition active:scale-95 shadow-xl flex items-center justify-center gap-2 border border-sky-300/40"
+                >
+                  <Zap className="w-4 h-4 text-yellow-300" />
+                  <span>SUMMON LIGHTNING</span>
+                </button>
+
+                <button
+                  onClick={handleOpenBifrost}
+                  className={`py-4 px-4 rounded-2xl font-mono text-xs font-bold uppercase tracking-wider transition active:scale-95 flex items-center justify-center gap-2 border ${
+                    bifrostActive
+                      ? 'bg-purple-600 text-white border-purple-300 shadow-[0_0_20px_rgba(168,85,247,0.7)] animate-pulse'
+                      : 'bg-purple-950/50 hover:bg-purple-900/70 border-purple-500/40 text-purple-300 hover:text-white'
+                  }`}
+                >
+                  <Sparkles className="w-4 h-4 text-purple-400" />
+                  <span>BIFROST PORTAL</span>
+                </button>
+
+                <button
+                  onClick={handleStormbreakerCyclone}
+                  className="py-4 px-4 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-mono font-bold uppercase tracking-wider text-sky-300 hover:text-white transition active:scale-95 flex items-center justify-center gap-2"
+                >
+                  <Flame className="w-4 h-4 text-yellow-400" />
+                  <span>CYCLONE</span>
+                </button>
               </div>
             </div>
 
-            {/* Thor Lightning Canvas */}
-            <div className="relative h-64 bg-black/90 rounded-2xl border border-white/10 overflow-hidden cursor-pointer">
+            {/* Thor Lightning & Bifrost Canvas */}
+            <div className="relative h-64 bg-black/90 rounded-2xl border border-white/10 overflow-hidden cursor-crosshair">
               <canvas
                 ref={thorCanvasRef}
                 width={480}
@@ -1011,8 +1483,9 @@ export const HeroInteractiveSystems: React.FC<HeroInteractiveSystemsProps> = ({ 
                 onClick={handleSummonLightning}
                 className="w-full h-full block"
               />
-              <div className="absolute top-3 left-3 text-[10px] font-mono text-zinc-500 uppercase pointer-events-none">
-                CLICK TO SUMMON LIGHTNING STRIKE
+              <div className="absolute top-3 left-3 text-[10px] font-mono text-zinc-500 uppercase pointer-events-none flex items-center gap-2">
+                <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-ping" />
+                <span>CLICK TEMPEST ARENA TO STRIKE</span>
               </div>
             </div>
           </div>
