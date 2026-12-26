@@ -1,4 +1,4 @@
-# CLAUDE.md
+# CLAUDE.md — Battleworld 3D (Night 1 Vertical Slice)
 
 ## Operating Rules (Strict)
 - **Single-agent execution only:** Do NOT spawn parallel subagents or agent teams. Work sequentially through milestones.
